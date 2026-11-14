@@ -19,10 +19,10 @@ import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions
 from mediapipe.tasks.python import vision
 
+from common.hardware import WRIST_CAM  # stable by-id path; set in common/hardware.py
+
 MODEL_PATH = Path(__file__).parent / "models" / "hand_landmarker.task"
 
-# Stable path for the wrist camera (doesn't change if USB order changes).
-WRIST_CAM = "/dev/v4l/by-id/usb-Generic_USB_HD_Camera_200910120001-video-index0"
 
 ROTATIONS = {
     0: None,

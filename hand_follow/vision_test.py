@@ -1,6 +1,6 @@
 """Step 1: camera + hand tracking only. The robot is NOT touched.
 
-Run:  python hand_follow/vision_test.py [--rotate 90] [--gpu]
+Run from the repo root:  python -m hand_follow.vision_test [--rotate 90] [--gpu]
 Keys: q = quit, r = cycle image rotation (pick the one where "up" in the image is up in the world)
 """
 
@@ -9,13 +9,14 @@ import time
 
 import cv2
 
-from tracker import ROTATIONS, WRIST_CAM, HandTracker, draw_overlay, open_camera
+from common.hardware import WRIST_CAM, WRIST_CAM_ROTATE
+from hand_follow.tracker import ROTATIONS, HandTracker, draw_overlay, open_camera
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--camera", default=WRIST_CAM)
-    ap.add_argument("--rotate", type=int, default=0, choices=list(ROTATIONS))
+    ap.add_argument("--rotate", type=int, default=WRIST_CAM_ROTATE, choices=list(ROTATIONS))
     ap.add_argument("--gpu", action="store_true", help="try the MediaPipe GPU delegate")
     args = ap.parse_args()
 

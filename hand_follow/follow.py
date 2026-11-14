@@ -10,8 +10,9 @@ Two loops:
   vision loop (main thread, camera rate ~30 Hz): newest frame -> MediaPipe -> One Euro filter -> update goal
   motor loop  (background thread, 100 Hz):       glide the commanded pose toward the goal, send to the arm
 
-DRY RUN (default, arm never moves):   python follow.py
-LIVE (arm moves!):                    python follow.py --live
+Run from the repo root:
+  DRY RUN (default, arm never moves):   python -m hand_follow.follow
+  LIVE (arm moves!):                    python -m hand_follow.follow --live
 
 Before --live: with the arm limp, pose it by hand so the camera looks at where your hand will be.
 That pose is "home"; the arm returns there when it loses your hand and stays within LIMITS of it.
@@ -33,9 +34,8 @@ import time
 
 import cv2
 
-from tracker import ROTATIONS, WRIST_CAM, HandTracker, LatestFrameCamera, OneEuro, draw_overlay
-
-FOLLOWER_PORT = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CBC430756-if00"
+from common.hardware import FOLLOWER_ID, FOLLOWER_PORT, WRIST_CAM, WRIST_CAM_ROTATE
+from hand_follow.tracker import ROTATIONS, HandTracker, LatestFrameCamera, OneEuro, draw_overlay
 
 # ---- Tuning knobs -------------------------------------------------------------------------
 # Degrees per SECOND when the error is at its max (hand at the image edge), at gain scale 1.0.
@@ -91,7 +91,7 @@ def connect_robot(motor_p: int):
 
     cfg = SO101FollowerConfig(
         port=FOLLOWER_PORT,
-        id="my_follower",
+        id=FOLLOWER_ID,
         max_relative_target=MAX_STEP_DEG,
         disable_torque_on_disconnect=True,
         position_p_coefficient=motor_p,
@@ -154,7 +154,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", action="store_true", help="actually move the arm")
     ap.add_argument("--camera", default=WRIST_CAM)
-    ap.add_argument("--rotate", type=int, default=270, choices=list(ROTATIONS))
+    ap.add_argument("--rotate", type=int, default=WRIST_CAM_ROTATE, choices=list(ROTATIONS))
     ap.add_argument("--gain-scale", type=float, default=1.0, help="responsiveness; +/- keys change it live")
     ap.add_argument("--motor-p", type=int, default=16, help="motor stiffness (LeRobot default 16; try 24-32)")
     ap.add_argument("--no-roll", action="store_true", help="start with wrist_roll following off (o toggles)")
