@@ -10,6 +10,7 @@ import time
 import cv2
 
 from common.hardware import WRIST_CAM, WRIST_CAM_ROTATE
+from hand_follow.follow import is_fist
 from hand_follow.tracker import ROTATIONS, HandTracker, draw_overlay, open_camera
 
 
@@ -42,6 +43,10 @@ def main():
             t_prev = now
 
             draw_overlay(frame, feat, fps)
+            if feat is not None:
+                fist = is_fist(feat.landmarks)
+                cv2.putText(frame, "FIST" if fist else "open hand", (frame.shape[1] - 140, 30),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255) if fist else (0, 255, 0), 2)
             cv2.putText(frame, f"rotate {rotate}  (r to change, q to quit)", (10, frame.shape[0] - 10),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
             cv2.imshow("hand follow - vision test", frame)

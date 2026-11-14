@@ -14,8 +14,11 @@ Run from the repo root:
   DRY RUN (default, arm never moves):   python -m hand_follow.follow
   LIVE (arm moves!):                    python -m hand_follow.follow --live
 
-Before --live: with the arm limp, pose it by hand so the camera looks at where your hand will be.
-That pose is "home"; the arm returns there when it loses your hand and stays within LIMITS of it.
+Home is the fixed HOME_POSE below (record a new one with `python -m hand_follow.record_home`).
+On start the arm glides slowly to it (after you press Enter); it returns there when it loses your hand,
+on quit, and on the fist gesture, and it always stays within LIMITS of it.
+
+Gesture: hold a closed FIST ~0.7 s -> arm glides home and waits; open your hand to resume following.
 
 Keys (click the window first):
   q      quit
@@ -68,7 +71,26 @@ MOTOR_HZ = 100
 GLIDE_TAU = 0.04         # seconds; how quickly the command catches up with the goal (lower = snappier)
 MAX_SPEED_DEG_S = 180.0  # hard cap on commanded joint speed
 MAX_STEP_DEG = 8.0       # LeRobot's own per-command safety clamp
+
+# ---- Home ---------------------------------------------------------------------------------
+# Fixed safe home pose in degrees (gripper 0-100). Record a new one with: python -m hand_follow.record_home
+# The arm glides here slowly at start, on quit, after losing your hand, and on the fist gesture.
+# LIMITS are measured from this pose, so the arm can never wander far from it.
+HOME_POSE = {"shoulder_pan": -15.9, "shoulder_lift": -68.4, "elbow_flex": 46.2, "wrist_flex": 27.4,
+             "wrist_roll": -3.5, "gripper": 1.6}
+HOMING_SPEED_DEG_S = 30.0  # slow, for every move to home
+HOME_TOLERANCE_DEG = 2.0
+# Gesture: hold a closed fist this long -> arm goes home and waits there until you open your hand.
+FIST_HOLD_S = 0.7
 # -------------------------------------------------------------------------------------------
+
+
+def is_fist(landmarks) -> bool:
+    """All four fingertips are closer to the wrist than their middle (PIP) joints: works at any hand tilt."""
+    import math
+    wrist = landmarks[0]
+    return all(math.dist(landmarks[tip], wrist) < math.dist(landmarks[pip], wrist)
+               for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)))
 
 
 def deadband(e: float, band: float = DEADBAND) -> float:
@@ -114,15 +136,30 @@ class MotorLoop(threading.Thread):
         self.running = True
         self.error = None
         self.rate = 0.0
+        self.max_speed = MAX_SPEED_DEG_S  # deg/s cap on the command; lowered while homing
 
     def set_goal(self, goal: dict):
         with self.lock:
             self.goal = dict(goal)
 
+    def at_goal(self, tol: float = HOME_TOLERANCE_DEG) -> bool:
+        with self.lock:
+            return all(abs(self.goal[k] - self.cmd[k]) < tol for k in self.goal)
+
+    def go_home_and_wait(self, home: dict, timeout: float = 15.0) -> bool:
+        """Glide slowly to home and block until there. Returns False on timeout or motor error."""
+        self.max_speed = HOMING_SPEED_DEG_S
+        self.set_goal(home)
+        t_end = time.monotonic() + timeout
+        while self.running and time.monotonic() < t_end:
+            if self.at_goal():
+                return True
+            time.sleep(0.05)
+        return False
+
     def run(self):
         period = 1.0 / MOTOR_HZ
         a = 1.0 - pow(2.718281828, -period / GLIDE_TAU)
-        max_step = MAX_SPEED_DEG_S * period
         next_t = time.monotonic()
         last = next_t
         try:
@@ -131,6 +168,7 @@ class MotorLoop(threading.Thread):
                     goal = dict(self.goal)
                     enabled = self.enabled
                 if enabled:
+                    max_step = self.max_speed * period
                     for k, g in goal.items():
                         step = clamp(a * (g - self.cmd[k]), -max_step, max_step)
                         self.cmd[k] += step
@@ -161,21 +199,33 @@ def main():
     ap.add_argument("--gpu", action="store_true")
     args = ap.parse_args()
 
+    if HOME_POSE is None:
+        raise SystemExit("HOME_POSE is not set in follow.py. Pose the limp arm safely, then run: "
+                         "python -m hand_follow.record_home")
+    home = dict(HOME_POSE)
+    print("home pose:", home)
+
     robot = None
     if args.live:
         print("Connecting to follower arm... (it will stiffen and hold its current pose)")
         robot = connect_robot(args.motor_p)
         obs = robot.get_observation()
-        home = {k.removesuffix(".pos"): v for k, v in obs.items() if k.endswith(".pos")}
+        start = {k.removesuffix(".pos"): v for k, v in obs.items() if k.endswith(".pos")}
+        far = {k: round(home[k] - start[k]) for k in home if abs(home[k] - start[k]) > HOME_TOLERANCE_DEG}
+        motors = MotorLoop(robot, start)
+        motors.start()
+        if far:
+            print(f"The arm will now move SLOWLY ({HOMING_SPEED_DEG_S:.0f} deg/s) to home. Degrees to go: {far}")
+            input(">>> Clear the space around the arm, then press Enter to move it home...")
+            if not motors.go_home_and_wait(home):
+                raise SystemExit(f"Did not reach home. Motor error: {motors.error!r}")
+        motors.max_speed = MAX_SPEED_DEG_S
     else:
         print("DRY RUN: the arm will not move. Use --live to move it.")
-        home = {"shoulder_pan": 0.0, "shoulder_lift": 0.0, "elbow_flex": 0.0,
-                "wrist_flex": 0.0, "wrist_roll": 0.0, "gripper": 30.0}
-    print("home pose:", {k: round(v, 1) for k, v in home.items()})
+        motors = MotorLoop(None, home)
+        motors.start()
 
     goal = dict(home)
-    motors = MotorLoop(robot, home)
-    motors.start()
     cam = LatestFrameCamera(args.camera, rotate=args.rotate)
     tracker = HandTracker(use_gpu=args.gpu)
     filters = {k: OneEuro(**FILTER) for k in ("ex", "ey", "size", "pinch", "roll")}
@@ -188,6 +238,8 @@ def main():
     last_seen = 0.0
     seq = -1
     smooth_size = None
+    fist_since = None   # when the current fist started
+    homing = False      # fist gesture latched: going/staying home until the hand opens
     fps, t_prev = 0.0, time.monotonic()
 
     try:
@@ -201,7 +253,30 @@ def main():
             t_prev = now
 
             status = "PAUSED" if paused else "following"
-            if feat is not None:
+
+            # ---- fist gesture: hold a fist -> go home, stay there until the hand opens ----
+            fist = feat is not None and is_fist(feat.landmarks)
+            fist_since = (fist_since or now) if fist else None
+            if not paused and not homing and fist_since is not None and now - fist_since >= FIST_HOLD_S:
+                homing = True
+                print("fist -> going home (open your hand to resume)")
+                motors.max_speed = HOMING_SPEED_DEG_S
+                goal, reach = dict(home), 0.0
+                motors.set_goal(goal)
+            if homing:
+                at_home = motors.at_goal()
+                if feat is not None and not fist and at_home:
+                    homing = False
+                    motors.max_speed = MAX_SPEED_DEG_S
+                    for f in filters.values():
+                        f.reset()
+                    print("hand open -> following again")
+                else:
+                    status = "HOME (fist) - open hand to resume" if at_home else "going home (fist)"
+
+            if homing:
+                last_seen = now  # goal stays at home; no tracking while homing
+            elif feat is not None:
                 last_seen = now
                 ex = filters["ex"](feat.ex, now)
                 ey = filters["ey"](feat.ey, now)
@@ -238,10 +313,9 @@ def main():
 
             for k, lim in LIMITS.items():
                 goal[k] = clamp(goal[k], home[k] - lim, home[k] + lim)
-            if not paused:
+            if not paused and not homing:
                 for j, rng in REACH_RANGE.items():
                     goal[j] = home[j] + SIGN[j] * rng * reach
-            if not paused:
                 motors.set_goal(goal)
 
             # ---- display ----
@@ -299,9 +373,9 @@ def main():
         tracker.close()
         cv2.destroyAllWindows()
         if robot is not None and motors.error is None:
-            print("Returning to home pose...")
-            motors.set_goal(home)
-            time.sleep(1.5)
+            print("Returning slowly to home pose...")
+            if not motors.go_home_and_wait(home):
+                print("Did not fully reach home (timeout or motor error).")
         motors.running = False
         motors.join(timeout=1.0)
         if robot is not None:

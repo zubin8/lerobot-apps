@@ -18,6 +18,7 @@ MediaPipe Hands tracks 21 hand landmarks at 30 fps. Pan, tilt and roll are visua
 |---|---|
 | `tracker.py` | camera thread, MediaPipe hand tracking, One Euro filter, overlay drawing |
 | `follow.py` | the app: control loops, tuning knobs at the top |
+| `record_home.py` | prints the limp arm's pose to paste into `HOME_POSE` (never changes torque) |
 | `vision_test.py` | camera + tracking only, for checking the camera |
 | `download_model.sh` | fetches the hand model into `models/` (not stored in git) |
 
@@ -38,8 +39,10 @@ python -m hand_follow.follow                         # dry run: shows what the a
 python -m hand_follow.follow --live --gain-scale 0.5 # arm moves!
 ```
 
-Before `--live`, pose the limp arm by hand so the camera looks toward you. That pose is home.
-On quit the arm returns home, then asks you to support it before the motors are released.
+Home is a fixed safe pose, `HOME_POSE` in `follow.py`. To change it, pose the limp arm by hand (camera looking toward you) and run `python -m hand_follow.record_home`, then paste the printed line into `follow.py`.
+With `--live` the arm first glides **slowly** to home (you press Enter to start the move). On quit it glides home again, then asks you to support it before the motors are released.
+
+**Gesture:** hold a closed **fist** for ~0.7 s and the arm glides home and waits there. Open your hand to resume following.
 
 ### Keys (click the window first)
 
