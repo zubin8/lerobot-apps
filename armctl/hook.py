@@ -26,9 +26,14 @@ ACTIONS = {
     "recording-on":  ("#recordingON", "Open the record & replay window. Keys: 1 record, 2 save, 3 play, "
                                       "4 stop + fold, 5 delete, 0 live control + switch mirroring, q quit."),
     "recording-off": ("#recordingOFF", "Close record & replay: the follower folds, then its motors are released."),
-    "camera-view":   ("#cameraview", "Open the live wrist-camera picture (camera only, the arms don't move). "
-                                     "In it: f flips 180, r turns 90 - saved for recordings and all apps."),
+    "camera-view":   ("#cameraview", "Open the live world + wrist camera pictures (cameras only, the arms don't "
+                                     "move). In it: Tab picks a camera, f flips 180, r turns 90 - saved for all apps."),
     "camera-off":    ("#cameraOFF", "Close the live camera window."),
+    "tasks":         ("#tasks", "List the desk tasks (cameras, takes, models) and which one is active - the "
+                                "TRAINING commands below work on the active task."),
+    "task-new":      ("#tasknew", "Create a desk task and make it active:  {task-new} <name> | <instruction> | "
+                                  "world  (or world+wrist)   e.g.  {task-new} Pen in cup | Put the pen in the cup | world"),
+    "task-use":      ("#taskuse", "Switch the active task:  {task-use} <name>"),
     "train-record":  ("#trainrecord", "TRAINING 1/4 - record takes with the camera: you do the task with the leader. "
                                       "SPACE ends a take, SPACE again starts the next; r redo, q stop. "
                                       "No timers. Stops other arm programs first."),
@@ -101,7 +106,8 @@ def show(names) -> str:
     lines = ["Robot arm commands (type one on its own as a message):", ""]
     for a, (_, desc) in ACTIONS.items():
         desc = desc.format_map({"rename": names["rename"], "leader-on": names["leader-on"],
-                                "sequence": names["sequence"], "fold": names["fold"], "loose": names["loose"]})
+                                "sequence": names["sequence"], "fold": names["fold"], "loose": names["loose"],
+                                "task-new": names["task-new"], "task-use": names["task-use"]})
         mark = "▶ RUNNING  " if a in actions else ""
         lines.append(f"  {names[a]:<{w}}{mark}{desc}")
     lines += ["", "Running now: " + (", ".join(names[a] for a in ACTIONS if a in actions) or "none")]
@@ -152,7 +158,14 @@ def run_ok(action) -> tuple[bool, str]:
         cmd = [str(APPS / "scripts/recording_on.sh")]
     elif action == "recording-off":
         cmd = [str(APPS / "scripts/recording_off.sh")]
+    elif action == "tasks":
+        cmd = [sys.executable, "-m", "train.tasks", "list"]
     elif action in ("train-record", "train-model", "train-run"):
+        if action != "train-model":            # the cameras this task needs must be plugged in
+            r = subprocess.run([sys.executable, "-c", "from train.session import check_cameras; check_cameras()"],
+                               cwd=APPS, capture_output=True, text=True)
+            if r.returncode != 0:
+                return False, (r.stderr.strip().splitlines() or ["camera check failed"])[-1]
         cmd = [str(APPS / "scripts/train_launch.sh"), {"train-record": "record", "train-model": "train",
                                                         "train-run": "test"}[action]]
     elif action == "camera-view":
@@ -194,7 +207,7 @@ def camera_view() -> tuple[bool, str]:
                   "recordings and all apps), q = close.")
 
 
-NOT_IN_SEQUENCE = ("sequence", "rename", "show")
+NOT_IN_SEQUENCE = ("sequence", "rename", "show", "task-new", "task-use")
 SEQUENCE_FILE = Path(__file__).resolve().parent / "last_sequence.json"
 
 
@@ -273,6 +286,11 @@ def main():
         reason = rename(names, words[1:])
     elif action == "sequence":
         reason = run_sequence(names, words[1:])
+    elif action in ("task-new", "task-use"):
+        rest = prompt.split(None, 1)[1] if len(words) > 1 else ""
+        r = subprocess.run([sys.executable, "-m", "train.tasks", "new" if action == "task-new" else "use", rest],
+                           cwd=APPS, capture_output=True, text=True)
+        reason = (r.stdout + r.stderr).strip() or "(done)"
     elif len(words) > 1:
         return                                   # e.g. "#foldON please explain..." -> treat as a normal message
     elif action == "show":

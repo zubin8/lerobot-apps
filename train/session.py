@@ -1,4 +1,4 @@
-"""Record takes, train a model, and test it - for the camera task in train/config.py.
+"""Record takes, train a model, and test it - for the active desk task (train/tasks.json, see train/config.py).
 
     python -m train.session record      record takes with the leader (opened in its own terminal by #trainrecord)
     python -m train.session train       train an ACT model on all takes            (#trainmodel)
@@ -61,11 +61,25 @@ def save_times(times):
 
 
 def camera_arg() -> str:
-    from common.hardware import WRIST_CAM, WRIST_CAM_ROTATE
-    rot = {0: 0, 90: 90, 180: 180, 270: -90}[WRIST_CAM_ROTATE]
-    w, h = (480, 640) if WRIST_CAM_ROTATE in (90, 270) else (640, 480)      # size AFTER rotation
-    return (f"{{wrist: {{type: opencv, index_or_path: {WRIST_CAM}, width: {w}, height: {h}, fps: 30, "
-            f"rotation: {rot}}}}}")
+    from common.hardware import CAMERAS, camera_rotate
+    parts = []
+    for name in C.CAMERAS:
+        dev, rotate = CAMERAS[name][0], camera_rotate(name)
+        rot = {0: 0, 90: 90, 180: 180, 270: -90}[rotate]
+        w, h = (480, 640) if rotate in (90, 270) else (640, 480)      # size AFTER rotation
+        parts.append(f"{name}: {{type: opencv, index_or_path: {dev}, width: {w}, height: {h}, fps: 30, "
+                     f"rotation: {rot}, fourcc: MJPG}}")                # MJPG: 2 cameras fit on one USB bus
+    return "{" + ", ".join(parts) + "}"
+
+
+def check_cameras():
+    """Stop before anything moves if a camera this task needs is unplugged (a take without it can't be saved
+    into the task's dataset, and a model trained with it can't run without it)."""
+    from common.hardware import camera_present
+    missing = [n for n in C.CAMERAS if not camera_present(n)]
+    if missing:
+        sys.exit(f"Not started: task {C.TASK_NAME} needs the {' and '.join(missing)} camera"
+                 f"{'s' if len(missing) > 1 else ''}, which {'are' if len(missing) > 1 else 'is'} not plugged in.")
 
 
 def robot_args() -> list[str]:
@@ -154,6 +168,7 @@ def prepare_arms(sync_to_leader: bool):
     from armctl.common import connect_follower_holding, load_fold, safe_move, stop_all
     from common.hardware import FOLLOWER_PORT, LEADER_ID, LEADER_PORT
 
+    check_cameras()
     for p in (FOLLOWER_PORT,) + ((LEADER_PORT,) if sync_to_leader else ()):
         if not os.path.exists(p):
             sys.exit(f"Not started: {'leader' if p == LEADER_PORT else 'follower'} arm is not plugged in.")
@@ -222,11 +237,11 @@ def record():
 HOW EACH TAKE WORKS  (up to {C.TAKES_PER_SESSION} takes this session)
   - Before every take BOTH arms move by themselves to the start pose (your fold pose) and STAY HELD there.
     Press SPACE when you are ready: the leader goes loose, you hear "Go", and recording starts.
-  - Have the glue stick inside its small area.
-  - Pick up the glue stick, drop it in the box, then press SPACE: the take ends and is saved. No time limit.
-  - RESET: put the glue stick back somewhere slightly different, then press SPACE: both arms go back to the
+  - Have the objects in their start area.
+  - Do the task ("{C.TASK}"), then press SPACE: the take ends and is saved. No time limit.
+  - RESET: put the objects back, slightly differently each time, then press SPACE: both arms go back to the
     start pose and wait for your next SPACE.
-A "Robot camera" window shows what the camera sees, whether a take is RECORDING or it is RESET time.
+A "Robot camera" window shows what the cameras ({' + '.join(C.CAMERAS)}) see, whether a take is RECORDING or it is RESET time.
 KEYS (in this terminal or in the camera window):
   SPACE  (or n)        at the start pose: go.   During a take: done, save it.
                        During reset: move both arms back to the start pose
@@ -271,7 +286,7 @@ A voice announces each take. The follower folds when the session ends.
 
 def unfinished_run():
     """(run dir, step) of the newest training run that stopped before the end, or None."""
-    runs = sorted((d for d in C.MODELS_DIR.glob("gluestick_*") if d.is_dir() and not d.is_symlink()),
+    runs = sorted((d for d in C.MODELS_DIR.glob(C.RUN_GLOB) if d.is_dir() and not d.is_symlink()),
                   key=lambda d: d.stat().st_mtime, reverse=True)
     for run in runs:                            # newest run that has saved anything
         last = run / "checkpoints" / "last" / "pretrained_model" / "train_config.json"
@@ -309,7 +324,7 @@ def train():
                "--resume=true"]
     else:
         stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
-        out = C.MODELS_DIR / f"gluestick_{stamp}"
+        out = C.MODELS_DIR / f"{C.MODEL_PREFIX}{stamp}"
         C.MODELS_DIR.mkdir(parents=True, exist_ok=True)
         say(f"Training an ACT model on {n} takes, {C.TRAIN_STEPS:,} steps. Expect about 1.5 hours on this GPU;"
             " keep the laptop plugged in. The arms are free to use meanwhile. Ctrl+C stops (checkpoints every 5000"
@@ -317,7 +332,7 @@ def train():
         cmd = [f"{BIN}/lerobot-train", f"--dataset.repo_id={C.REPO_ID}", f"--dataset.root={C.DATA_ROOT}",
                "--policy.type=act", "--policy.device=cuda", "--policy.push_to_hub=false", "--trackio.enable=false",
                f"--batch_size={C.BATCH_SIZE}", f"--steps={C.TRAIN_STEPS}", "--save_freq=5000",
-               f"--output_dir={out}", f"--job_name=gluestick_{stamp}"]
+               f"--output_dir={out}", f"--job_name={C.MODEL_PREFIX}{stamp}"]
     try:
         r = subprocess.run(cmd, cwd=C.APPS)
     except KeyboardInterrupt:
@@ -335,7 +350,7 @@ def train():
 
 def newest_model():
     """The newest saved checkpoint of the newest training run - works while that training is still going."""
-    runs = sorted((d for d in C.MODELS_DIR.glob("gluestick_*") if d.is_dir() and not d.is_symlink()),
+    runs = sorted((d for d in C.MODELS_DIR.glob(C.RUN_GLOB) if d.is_dir() and not d.is_symlink()),
                   key=lambda d: d.stat().st_mtime, reverse=True)
     for run in runs:
         ckpts = sorted((c for c in (run / "checkpoints").glob("[0-9]*") if (c / "pretrained_model").exists()),
@@ -352,7 +367,7 @@ def test():
     print(f"\nTesting {run.name}, checkpoint step {int(model.parent.name):,}.", flush=True)
     print(f"""
 The model drives the follower on its own: {C.TEST_TAKES} tries of
-{C.TEST_EPISODE_S} s. Before each try the follower folds to its start pose; put the glue stick in its area,
+{C.TEST_EPISODE_S} s. Before each try the follower folds to its start pose; set up the objects,
 then press Enter. The leader is not used. Keep your hand near the follower.
 Stop:  Ctrl+C (or the limp command).
 """, flush=True)
@@ -362,7 +377,7 @@ Stop:  Ctrl+C (or the limp command).
         if TERMINATED:
             return
         try:
-            a = input(f"\nTry {k}/{C.TEST_TAKES}: place the glue stick, then press Enter (or type q + Enter to stop) ")
+            a = input(f"\nTry {k}/{C.TEST_TAKES}: set up the objects, then press Enter (or type q + Enter to stop) ")
         except KeyboardInterrupt:
             break
         if a.strip().lower() == "q":

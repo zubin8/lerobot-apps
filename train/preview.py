@@ -1,4 +1,4 @@
-"""Live camera window shown while #trainrecord / #trainrun use the arm.
+"""Live camera window (all of the task's cameras side by side) shown while #trainrecord / #trainrun use the arm.
 
 LeRobot owns the camera during recording, so frames are tapped from the follower's observations (inside the
 recording process) and shown by a separate process - a slow or closed window can never disturb the recording.
@@ -18,7 +18,7 @@ TITLE = "Robot camera"
 
 def _window(frames: mp.Queue, keys: mp.Queue):
     cv2.namedWindow(TITLE, cv2.WINDOW_NORMAL)
-    cv2.resizeWindow(TITLE, 480, 640 + 60)
+    sized = False
     last = None
     while True:
         try:
@@ -30,6 +30,9 @@ def _window(frames: mp.Queue, keys: mp.Queue):
             pass
         if last is not None:
             img, phase, secs, total, help_text = last
+            if not sized:                       # fit the window to however many cameras the task has
+                cv2.resizeWindow(TITLE, img.shape[1], img.shape[0] + 60)
+                sized = True
             bar = np.zeros((60, img.shape[1], 3), np.uint8)
             if phase == "rec":
                 cv2.circle(bar, (18, 20), 9, (0, 0, 255), -1)
@@ -93,10 +96,20 @@ class Preview:
             self.proc.terminate()
 
 
+def combine(obs: dict, names) -> "np.ndarray | None":
+    """The task's camera pictures side by side, scaled to the same height (480 px)."""
+    imgs = [obs[n] for n in names if obs.get(n) is not None]
+    if not imgs:
+        return None
+    imgs = [cv2.resize(i, (round(i.shape[1] * 480 / i.shape[0]), 480)) if i.shape[0] != 480 else i for i in imgs]
+    return imgs[0] if len(imgs) == 1 else np.hstack(imgs)
+
+
 def attach(help_text: str, record_module=None):
     """Patch LeRobot so every follower observation is shown in the camera window. With record_module
     (lerobot.scripts.lerobot_record) also show RECORDING / RESET and accept n/r/q keys in the window."""
     from lerobot.robots.so_follower import so_follower
+    from train.config import CAMERAS
 
     pv = Preview(help_text)
     state = {"events": None}
@@ -104,7 +117,7 @@ def attach(help_text: str, record_module=None):
 
     def get_observation(self):
         obs = orig_obs(self)
-        img = obs.get("wrist")
+        img = combine(obs, CAMERAS)
         if img is not None:
             pv.show(img)
         ev = state["events"]

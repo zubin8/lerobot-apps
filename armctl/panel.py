@@ -18,7 +18,8 @@ from armctl.hook import ACTIONS, load_names, running_now  # noqa: E402  (stdlib-
 
 APPS = Path(__file__).resolve().parent.parent
 VENV_PY = str(Path.home() / "lerobot/.venv/bin/python")
-BUTTON_ACTIONS = [a for a in ACTIONS if a not in ("show", "rename", "sequence", "train-stop", "camera-off")]
+BUTTON_ACTIONS = [a for a in ACTIONS if a not in ("show", "rename", "sequence", "train-stop", "camera-off",
+                                                  "task-new", "task-use")]       # these need typed arguments
 # a running command's row gets a Stop button that runs this command
 STOP_WITH = {"camera-view": "camera-off", "leader-on": "leader-off", "recording-on": "recording-off", "train-record": "train-stop",
              "train-run": "train-stop", "train-model": "train-stop"}
@@ -26,9 +27,11 @@ SEQ_FILE = APPS / "armctl" / "last_sequence.json"
 
 
 def takes_count() -> int:
-    from train.config import DATA_ROOT
+    """takes of the active task, read fresh each time (the active task can change while the panel is open)"""
+    from train import tasks
     try:
-        return json.loads((DATA_ROOT / "meta" / "info.json").read_text())["total_episodes"]
+        reg = tasks.load()
+        return tasks.takes(reg["tasks"][reg["active"]], reg["active"])
     except (OSError, ValueError, KeyError):
         return 0
 

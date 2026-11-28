@@ -3,7 +3,7 @@
     python -m train.export        (run automatically after recording and after deleting a take)
 
 LeRobot stores many takes back-to-back inside one AV1 video file; this cuts out each take and re-encodes it as
-ordinary H.264 MP4 into ~/Videos/Robot training/<task>/, e.g.  "Glue stick - take 07 - Sat 21 Nov, 14.32 - 11s.mp4".
+ordinary H.264 MP4 (a task's cameras side by side, world camera first) into ~/Videos/Robot training/<task>/, e.g.  "Glue stick - take 07 - Sat 21 Nov, 14.32 - 11s.mp4".
 Only new or changed takes are encoded; renamed ones are just renamed. Writes .index.json for the viewer.
 """
 
@@ -28,17 +28,35 @@ def takes():
     meta = LeRobotDatasetMetadata(C.REPO_ID, root=C.DATA_ROOT)
     if meta.total_episodes == 0 or meta.episodes is None:
         return []
-    key = meta.video_keys[0]
+    order = {f"observation.images.{n}": k for k, n in enumerate(C.CAMERAS)}     # world first, then wrist
+    keys = sorted(meta.video_keys, key=lambda k: order.get(k, len(order)))
     times = _times()
     out = []
     for ep in meta.episodes:
         i = ep["episode_index"]
-        src = C.DATA_ROOT / meta.video_path.format(video_key=key, chunk_index=ep[f"videos/{key}/chunk_index"],
-                                                   file_index=ep[f"videos/{key}/file_index"])
-        a, b = ep[f"videos/{key}/from_timestamp"], ep[f"videos/{key}/to_timestamp"]
-        out.append({"take": i + 1, "src": str(src), "start": a, "end": b, "seconds": round(b - a, 1),
+        cams = []
+        for key in keys:
+            src = C.DATA_ROOT / meta.video_path.format(video_key=key, chunk_index=ep[f"videos/{key}/chunk_index"],
+                                                       file_index=ep[f"videos/{key}/file_index"])
+            cams.append((str(src), ep[f"videos/{key}/from_timestamp"], ep[f"videos/{key}/to_timestamp"]))
+        src, a, b = cams[0]
+        out.append({"take": i + 1, "src": src, "start": a, "end": b, "seconds": round(b - a, 1), "cams": cams,
                     "recorded": times[i] if i < len(times) and times[i] else ""})
     return out
+
+
+def encode_cmd(t, dst) -> list:
+    """ffmpeg command cutting one take out of each camera's video; several cameras go side by side."""
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    for src, a, b in t["cams"]:
+        cmd += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src]
+    n = len(t["cams"])
+    if n > 1:
+        scaled = "".join(f"[{k}:v]scale=-2:480,setsar=1[v{k}];" for k in range(n))
+        cmd += ["-filter_complex", scaled + "".join(f"[v{k}]" for k in range(n)) + f"hstack=inputs={n}:shortest=1[out]",
+                "-map", "[out]"]
+    return cmd + ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
+                  "-movflags", "+faststart", str(dst)]
 
 
 def name_for(t, n_total):
@@ -73,9 +91,7 @@ def export() -> list:
                 pt.rename(thumb)
         if not dst.exists():
             print(f"  encoding {name}", flush=True)
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t['start']:.3f}", "-i", t["src"],
-                            "-t", f"{t['end'] - t['start']:.3f}", "-an", "-c:v", "libx264", "-preset", "veryfast",
-                            "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst)], check=True)
+            subprocess.run(encode_cmd(t, dst), check=True)
         if not thumb.exists():
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{min(t['seconds'] / 2, 3):.2f}", "-i", str(dst),
                             "-frames:v", "1", "-vf", "scale=-2:150", str(thumb)], check=True)

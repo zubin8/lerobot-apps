@@ -105,6 +105,7 @@ ARM_PROGRAMS = {
     "LeRobot tool": r"^\S*lerobot-(teleoperate|record|calibrate|replay)",
     "training: record takes": r"^\S*python[0-9.]* -m train[.]session record",
     "training: test the model": r"^\S*python[0-9.]* -m train[.]session (test|_rollout)",
+    "camera window": r"^\S*python[0-9.]* -m armctl[.]camview",     # holds the cameras recording needs
 }
 
 
