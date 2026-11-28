@@ -28,7 +28,7 @@ def takes():
     meta = LeRobotDatasetMetadata(C.REPO_ID, root=C.DATA_ROOT)
     if meta.total_episodes == 0 or meta.episodes is None:
         return []
-    key = meta.video_keys[0]
+    key = next((k for k in meta.video_keys if k.endswith(".overhead")), meta.video_keys[0])   # overhead shows the whole take
     times = _times()
     out = []
     for ep in meta.episodes:

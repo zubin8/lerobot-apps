@@ -61,11 +61,16 @@ def save_times(times):
 
 
 def camera_arg() -> str:
-    from common.hardware import WRIST_CAM, WRIST_CAM_ROTATE
-    rot = {0: 0, 90: 90, 180: 180, 270: -90}[WRIST_CAM_ROTATE]
-    w, h = (480, 640) if WRIST_CAM_ROTATE in (90, 270) else (640, 480)      # size AFTER rotation
-    return (f"{{wrist: {{type: opencv, index_or_path: {WRIST_CAM}, width: {w}, height: {h}, fps: 30, "
-            f"rotation: {rot}}}}}")
+    from common.hardware import OVERHEAD_CAM, OVERHEAD_CAM_ROTATE, WRIST_CAM, WRIST_CAM_ROTATE
+    devices = {"wrist": (WRIST_CAM, WRIST_CAM_ROTATE), "overhead": (OVERHEAD_CAM, OVERHEAD_CAM_ROTATE)}
+    parts = []
+    for name in C.CAMERAS:
+        dev, rotate = devices[name]
+        rot = {0: 0, 90: 90, 180: 180, 270: -90}[rotate]
+        w, h = (480, 640) if rotate in (90, 270) else (640, 480)      # size AFTER rotation
+        parts.append(f"{name}: {{type: opencv, index_or_path: {dev}, width: {w}, height: {h}, fps: 30, "
+                     f"rotation: {rot}, fourcc: MJPG}}")
+    return "{" + ", ".join(parts) + "}"
 
 
 def robot_args() -> list[str]:
@@ -271,7 +276,7 @@ A voice announces each take. The follower folds when the session ends.
 
 def unfinished_run():
     """(run dir, step) of the newest training run that stopped before the end, or None."""
-    runs = sorted((d for d in C.MODELS_DIR.glob("gluestick_*") if d.is_dir() and not d.is_symlink()),
+    runs = sorted((d for d in C.MODELS_DIR.glob(f"{C.MODEL_PREFIX}*") if d.is_dir() and not d.is_symlink()),
                   key=lambda d: d.stat().st_mtime, reverse=True)
     for run in runs:                            # newest run that has saved anything
         last = run / "checkpoints" / "last" / "pretrained_model" / "train_config.json"
@@ -309,7 +314,7 @@ def train():
                "--resume=true"]
     else:
         stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
-        out = C.MODELS_DIR / f"gluestick_{stamp}"
+        out = C.MODELS_DIR / f"{C.MODEL_PREFIX}{stamp}"
         C.MODELS_DIR.mkdir(parents=True, exist_ok=True)
         say(f"Training an ACT model on {n} takes, {C.TRAIN_STEPS:,} steps. Expect about 1.5 hours on this GPU;"
             " keep the laptop plugged in. The arms are free to use meanwhile. Ctrl+C stops (checkpoints every 5000"
@@ -317,7 +322,7 @@ def train():
         cmd = [f"{BIN}/lerobot-train", f"--dataset.repo_id={C.REPO_ID}", f"--dataset.root={C.DATA_ROOT}",
                "--policy.type=act", "--policy.device=cuda", "--policy.push_to_hub=false", "--trackio.enable=false",
                f"--batch_size={C.BATCH_SIZE}", f"--steps={C.TRAIN_STEPS}", "--save_freq=5000",
-               f"--output_dir={out}", f"--job_name=gluestick_{stamp}"]
+               f"--output_dir={out}", f"--job_name={C.MODEL_PREFIX}{stamp}"]
     try:
         r = subprocess.run(cmd, cwd=C.APPS)
     except KeyboardInterrupt:
@@ -335,7 +340,7 @@ def train():
 
 def newest_model():
     """The newest saved checkpoint of the newest training run - works while that training is still going."""
-    runs = sorted((d for d in C.MODELS_DIR.glob("gluestick_*") if d.is_dir() and not d.is_symlink()),
+    runs = sorted((d for d in C.MODELS_DIR.glob(f"{C.MODEL_PREFIX}*") if d.is_dir() and not d.is_symlink()),
                   key=lambda d: d.stat().st_mtime, reverse=True)
     for run in runs:
         ckpts = sorted((c for c in (run / "checkpoints").glob("[0-9]*") if (c / "pretrained_model").exists()),
@@ -386,7 +391,7 @@ def _rollout(args):
     from lerobot.scripts import lerobot_rollout
     from train.preview import attach
     patch_no_torque_blip()
-    pv = attach("Ctrl+C in the terminal stops it")            # live camera window
+    pv = attach("Ctrl+C in the terminal stops it", detect=True)   # live camera window + object detection boxes
     sys.argv = ["lerobot-rollout", *args]
     try:
         lerobot_rollout.main()

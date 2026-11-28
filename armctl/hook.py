@@ -26,8 +26,8 @@ ACTIONS = {
     "recording-on":  ("#recordingON", "Open the record & replay window. Keys: 1 record, 2 save, 3 play, "
                                       "4 stop + fold, 5 delete, 0 live control + switch mirroring, q quit."),
     "recording-off": ("#recordingOFF", "Close record & replay: the follower folds, then its motors are released."),
-    "camera-view":   ("#cameraview", "Open the live wrist-camera picture (camera only, the arms don't move). "
-                                     "In it: f flips 180, r turns 90 - saved for recordings and all apps."),
+    "camera-view":   ("#cameraview", "Open the live wrist + overhead camera pictures (cameras only, the arms don't move). "
+                                     "In it: Tab picks a camera, f flips 180, r turns 90 - saved for all apps."),
     "camera-off":    ("#cameraOFF", "Close the live camera window."),
     "train-record":  ("#trainrecord", "TRAINING 1/4 - record takes with the camera: you do the task with the leader. "
                                       "SPACE ends a take, SPACE again starts the next; r redo, q stop. "
@@ -190,8 +190,8 @@ def camera_view() -> tuple[bool, str]:
     if pr.poll() is not None:
         lines = [l for l in log.read_text().splitlines() if l.strip() and "warn" not in l.lower()]
         return False, "Camera window could not open: " + (lines[-1] if lines else "unknown error")
-    return True, ("Camera window open. Click it, then: f = flip 180, r = turn 90 (saved right away for "
-                  "recordings and all apps), q = close.")
+    return True, ("Camera window open (wrist + overhead). Click it, then: Tab = pick a camera, f = flip 180, "
+                  "r = turn 90 (saved right away for all apps), q = close.")
 
 
 NOT_IN_SEQUENCE = ("sequence", "rename", "show")
