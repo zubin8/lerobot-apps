@@ -2,3 +2,10 @@ __pycache__/
 *.pyc
 models/
 .venv/
+# runtime output and big files (checkpoints are ~600 MB, GitHub limit is 100 MB)
+outputs/
+weights/
+train/logs/
+armctl/run/
+pick/run/
+*.log

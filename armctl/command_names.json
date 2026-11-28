@@ -1,0 +1,12 @@
+{
+ "leader-on": "#leaderON",
+ "leader-off": "#leaderOFF",
+ "fold": "#foldON",
+ "loose": "#limp",
+ "setfold": "#setfoldON",
+ "recording-on": "#recordingON",
+ "recording-off": "#recordingOFF",
+ "show": "#showallcommands",
+ "sequence": "#runsequence",
+ "rename": "#rename"
+}
