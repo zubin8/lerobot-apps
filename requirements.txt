@@ -1,5 +1,0 @@
-# Extra packages on top of LeRobot (install into the LeRobot venv).
-mediapipe
-# mediapipe pulls in its own OpenCV; replace both OpenCV builds with this single GUI-capable one
-# (see README). Pinned to the 4.x line LeRobot expects.
-opencv-contrib-python==4.13.0.92

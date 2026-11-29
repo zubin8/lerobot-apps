@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 
+from common.env import VENV_PY  # noqa: F401  (used as C.VENV_PY)
+
 APPS = Path(__file__).resolve().parent.parent
 TASKS_FILE = APPS / "train" / "tasks.json"
 
@@ -58,4 +60,3 @@ if _sandbox:
     VIDEOS_DIR = Path(_sandbox) / "videos"
     INDEX_FILE = VIDEOS_DIR / ".index.json"
     TIMES_FILE = Path(_sandbox) / "take_times.json"
-VENV_PY = str(Path.home() / "lerobot/.venv/bin/python")

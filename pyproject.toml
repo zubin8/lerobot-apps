@@ -1,0 +1,16 @@
+[project]
+name = "lerobot-apps"
+version = "0.1.0"
+description = "Small apps on top of LeRobot for an SO-101 follower and leader arm"
+requires-python = "==3.12.*"
+dependencies = [
+  "lerobot[training,feetech,deepdiff-dep]==0.7.0",   # train/ patches LeRobot internals: upgrade on purpose only
+  "mediapipe==1.2.3",
+  "opencv-contrib-python==4.13.0.92",
+]
+
+[tool.uv]
+package = false     # apps run as modules from the repo root; nothing to build or install
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# LeRobot asks for opencv-python-headless (no GUI windows), which clashes with opencv-contrib-python. Leave it out.
+override-dependencies = ["opencv-python-headless; sys_platform == 'never'"]

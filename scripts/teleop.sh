@@ -3,7 +3,7 @@
 # Usage: scripts/teleop.sh [extra lerobot-teleoperate args, e.g. --display_data=true]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PY="${LEROBOT_VENV:-$HOME/lerobot/.venv}/bin/python"
+PY="$PWD/.venv/bin/python"
 
 eval "$("$PY" -c 'from common import hardware as h
 print(f"FOLLOWER_PORT={h.FOLLOWER_PORT} FOLLOWER_ID={h.FOLLOWER_ID} LEADER_PORT={h.LEADER_PORT} LEADER_ID={h.LEADER_ID}")')"

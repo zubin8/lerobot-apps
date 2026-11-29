@@ -1,7 +1,7 @@
 """Clickable control panel for the robot-arm # commands. Opened by #showallcommands (or: /usr/bin/python3 -m armctl.panel).
 
 Runs on the system Python (GTK). Each button sends exactly what typing the command would, through armctl.hook
-(run with the LeRobot venv), so names, renames and safety checks are identical. Refreshes every second.
+(run with the repo's uv environment), so names, renames and safety checks are identical. Refreshes every second.
 """
 
 import json
@@ -14,10 +14,10 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
+from common.env import VENV_PY  # noqa: E402
 from armctl.hook import ACTIONS, load_names, running_now  # noqa: E402  (stdlib-only imports)
 
 APPS = Path(__file__).resolve().parent.parent
-VENV_PY = str(Path.home() / "lerobot/.venv/bin/python")
 BUTTON_ACTIONS = [a for a in ACTIONS if a not in ("show", "rename", "sequence", "train-stop", "camera-off",
                                                   "task-new", "task-use")]       # these need typed arguments
 # a running command's row gets a Stop button that runs this command

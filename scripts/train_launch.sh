@@ -18,7 +18,7 @@ fi
 mkdir -p "$HOME/lerobot-apps/train/logs"
 log="$HOME/lerobot-apps/train/logs/$step-$(date +%Y%m%d-%H%M%S).log"
 DISPLAY="${DISPLAY:-:1}" setsid gnome-terminal --title="$title" --geometry=110x40 --working-directory="$HOME/lerobot-apps" -- \
-  bash -c "source ~/lerobot/.venv/bin/activate; PYTHONUNBUFFERED=1 python -m train.session $step 2>&1 | tee '$log'; echo; read -n1 -s -p '(press any key to close this window)'" \
+  bash -c "PYTHONUNBUFFERED=1 .venv/bin/python -m train.session $step 2>&1 | tee '$log'; echo; read -n1 -s -p '(press any key to close this window)'" \
   >/dev/null 2>&1 </dev/null &
 case "$step" in
   record) echo "Recording window opened. Other arm programs are stopped first, then the follower glides to the leader: hold the leader still. Follow the instructions in that window." ;;
