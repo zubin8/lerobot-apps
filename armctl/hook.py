@@ -86,7 +86,7 @@ PROGRAMS = [
     (r"^\S*python[0-9.]* -m pick[.]", None, "pick-and-place controller (started by Claude)"),
     (r"^\S*python[0-9.]* -m poses[.]", None, "upright / teleop script (started by Claude)"),
     (r"^\S*python[0-9.]* -m hand_follow[.]", None, "Cobra hand-follow app"),
-    (r"^(\S*python[0-9.]* )?\S*lerobot-(teleoperate|record|calibrate|replay)( |$)", None, "a LeRobot tool"),
+    (r"^(\S*python[0-9.]* )?\S*lerobot-(teleoperate|record|calibrate|replay|rollout|find-joint-limits)( |$)", None, "a LeRobot tool"),
 ]
 
 
@@ -207,8 +207,8 @@ def camera_view() -> tuple[bool, str]:
     if pr.poll() is not None:
         lines = [l for l in log.read_text().splitlines() if l.strip() and not NOISE.search(l)]
         return False, "Camera window could not open: " + (lines[-1] if lines else "unknown error")
-    return True, ("Camera window open. Click it, then: f = flip 180, r = turn 90 (saved right away for "
-                  "recordings and all apps), q = close.")
+    return True, ("Camera window open. Click it, then: Tab = pick a camera, f = flip 180, r = turn 90 (saved right "
+                  "away for recordings and all apps), q = close.")
 
 
 NOT_IN_SEQUENCE = ("sequence", "rename", "show", "task-new", "task-use")

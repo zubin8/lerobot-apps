@@ -102,7 +102,7 @@ ARM_PROGRAMS = {
     "hand tracking / Cobra": r"^\S*python[0-9.]* -m hand_follow[.]",
     "pick-and-place controller": r"^\S*python[0-9.]* -m pick[.]",
     "upright / teleop script": r"^\S*python[0-9.]* -m poses[.]",
-    "LeRobot tool": r"^(\S*python[0-9.]* )?\S*lerobot-(teleoperate|record|calibrate|replay)( |$)",      # these scripts run as "python .../lerobot-x"
+    "LeRobot tool": r"^(\S*python[0-9.]* )?\S*lerobot-(teleoperate|record|calibrate|replay|rollout|find-joint-limits)( |$)",      # these scripts run as "python .../lerobot-x"
     "training: record takes": r"^\S*python[0-9.]* -m train[.]session record",
     "training: test the model": r"^\S*python[0-9.]* -m train[.]session (test|_rollout)",
     "camera window": r"^\S*python[0-9.]* -m armctl[.]camview",     # holds the cameras recording needs

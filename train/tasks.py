@@ -68,21 +68,27 @@ def listing(reg=None) -> str:
 
 
 def new(text: str) -> str:
+    """Create a task. Exits with a message and a non-zero status if it can't."""
     usage = ("Usage: #tasknew <name> | <instruction> | world   (or world+wrist)\n"
              "e.g.  #tasknew Pen in cup | Put the pen in the cup | world+wrist")
     parts = [p.strip() for p in text.split("|")]
     if len(parts) != 3 or not all(parts):
-        return usage
+        sys.exit(usage)
     name, instruction, cams = parts
     cams = cams.lower().replace(" ", "")
     if cams not in CAMERA_SETS:
-        return f"Cameras must be 'world' or 'world+wrist', not '{parts[2]}'.\n{usage}"
+        sys.exit(f"Not done: cameras must be 'world' or 'world+wrist', not '{parts[2]}'.\n{usage}")
     reg = load()
     slug = slugify(name)
     if not slug:
-        return "The name needs at least one letter or number."
+        sys.exit("Not done: the name needs at least one letter or number.")
+    if "/" in name:
+        sys.exit("Not done: the name can't contain a slash (it is also the name of the task's video folder).")
     if find(reg, name):
-        return f"There is already a task called {name}. Pick another name, or switch to it with #taskuse."
+        sys.exit(f"Not done: there is already a task called {name}. Pick another name, or switch to it with #taskuse.")
+    if (_hf.expanduser() / f"local/{slug}").exists():
+        sys.exit(f"Not done: there is already a dataset called {slug} on this computer, from an earlier task. "
+                 "Pick another name.")
     reg["tasks"][slug] = {"name": name, "instruction": instruction, "cameras": CAMERA_SETS[cams],
                           "repo_id": f"local/{slug}"}
     reg["active"] = slug
@@ -94,7 +100,7 @@ def use(name: str) -> str:
     reg = load()
     slug = find(reg, name)
     if slug is None:
-        return f"No task called {name}.\n\n" + listing(reg)
+        sys.exit(f"Not done: no task called {name}.\n\n" + listing(reg))
     reg["active"] = slug
     save(reg)
     return f"Active task: {reg['tasks'][slug]['name']}.\n\n" + listing(reg)
