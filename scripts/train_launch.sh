@@ -12,9 +12,8 @@ if pgrep -f "^\S*python[0-9.]* -m train[.]session $step" >/dev/null; then echo "
 if [ "$step" != train ]; then
   if pgrep -f "^\S*python[0-9.]* -m train[.]session (record|test)" >/dev/null; then
     echo "Not started: another training step is using the arms (finish it with q in its window)."; exit 1; fi
-  for p in /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CBC430756-if00 $([ "$step" = record ] && echo /dev/serial/by-id/usb-1a86_USB_Single_Serial_5CBC432362-if00); do
-    [ -e "$p" ] || { echo "Not started: $(basename "$p") is not plugged in (5CBC430756 = follower, 5CBC432362 = leader)."; exit 1; }
-  done
+  source "$(dirname "$0")/arm_ports.sh"
+  need_arms follower $([ "$step" = record ] && echo leader)
 fi
 mkdir -p "$HOME/lerobot-apps/train/logs"
 log="$HOME/lerobot-apps/train/logs/$step-$(date +%Y%m%d-%H%M%S).log"
