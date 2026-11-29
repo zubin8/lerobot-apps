@@ -29,11 +29,11 @@ def pids(pattern: str) -> list[int]:
 
 
 def teleop_pids():
-    return pids(r"python -m armctl[.]teleop")
+    return pids(r"^\S*python[0-9.]* -m armctl[.]teleop")
 
 
 def recorder_pids():
-    return pids(r"python -m recorder[.]app")
+    return pids(r"^\S*python[0-9.]* -m recorder[.]app")
 
 
 def stop_teleop(timeout=10.0) -> bool:
