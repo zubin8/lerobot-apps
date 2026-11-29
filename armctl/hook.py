@@ -5,12 +5,16 @@ Reads the hook JSON on stdin; prints {"decision":"block","reason":...} for a kno
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 APPS = Path(__file__).resolve().parent.parent
 NAMES_FILE = Path(__file__).resolve().parent / "command_names.json"
+# Library chatter hidden from command output: Python "SomeWarning:" lines, "WARNING ..." log lines, OpenCV "[ WARN:0]".
+# Our own "Warning: ..." messages must get through (e.g. motors still on after the limp command).
+NOISE = re.compile(r"\w+Warning:|^\s*warnings\.warn\(|\bWARN(ING)?\b")
 
 # action -> (default name, description)
 ACTIONS = {
@@ -185,7 +189,7 @@ def run_ok(action) -> tuple[bool, str]:
         cmd = [sys.executable, "-m", "armctl.cli", action]
     r = subprocess.run(cmd, cwd=APPS, capture_output=True, text=True)
     out = (r.stdout + r.stderr).splitlines()
-    out = [l for l in out if l.strip() and "warn" not in l.lower()]
+    out = [l for l in out if l.strip() and not NOISE.search(l)]
     return r.returncode == 0, "\n".join(out[-25:]) or "(done)"
 
 
@@ -201,7 +205,7 @@ def camera_view() -> tuple[bool, str]:
                           stdout=open(log, "w"), stderr=subprocess.STDOUT, start_new_session=True)
     _time.sleep(2.5)
     if pr.poll() is not None:
-        lines = [l for l in log.read_text().splitlines() if l.strip() and "warn" not in l.lower()]
+        lines = [l for l in log.read_text().splitlines() if l.strip() and not NOISE.search(l)]
         return False, "Camera window could not open: " + (lines[-1] if lines else "unknown error")
     return True, ("Camera window open. Click it, then: f = flip 180, r = turn 90 (saved right away for "
                   "recordings and all apps), q = close.")
