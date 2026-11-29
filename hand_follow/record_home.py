@@ -1,4 +1,4 @@
-"""Print the follower arm's current joint pose, to paste into HOME_POSE in follow.py.
+"""Print the follower arm's current joint pose, to paste into HOME_POSE in arm.py.
 
 Reads positions only: it never turns torque on or off, so a limp arm stays limp.
 Pose the limp arm by hand in a safe home pose (camera looking toward where you stand), then run:
