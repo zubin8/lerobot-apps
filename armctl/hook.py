@@ -86,7 +86,7 @@ PROGRAMS = [
     (r"^\S*python[0-9.]* -m pick[.]", None, "pick-and-place controller (started by Claude)"),
     (r"^\S*python[0-9.]* -m poses[.]", None, "upright / teleop script (started by Claude)"),
     (r"^\S*python[0-9.]* -m hand_follow[.]", None, "Cobra hand-follow app"),
-    (r"^\S*lerobot-(teleoperate|record|calibrate)", None, "a LeRobot tool"),
+    (r"^(\S*python[0-9.]* )?\S*lerobot-(teleoperate|record|calibrate|replay)( |$)", None, "a LeRobot tool"),
 ]
 
 

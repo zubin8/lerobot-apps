@@ -23,6 +23,7 @@ import cv2
 import numpy as np
 
 from armctl.common import connect_follower_holding
+from armctl.hook import load_names
 from common.hardware import WRIST_CAM, WRIST_CAM_ROTATE
 from hand_follow import calibrate as calib_mod
 from hand_follow.arm import HOME_POSE, HOMING_SPEED_DEG_S, MotorLoop, read_pose
@@ -289,7 +290,9 @@ def main():
             motors.go_and_wait(home)
         motors.stop()
         robot.bus.disconnect(disable_torque=False)
-        print("Done. The follower is holding the start pose (motors on). Use #foldON or #dropdown next.")
+        names = load_names()      # the commands can be renamed
+        print("Done. The follower is holding the start pose (motors on). "
+              f"Use {names['fold']} or {names['loose']} next.")
 
 
 if __name__ == "__main__":

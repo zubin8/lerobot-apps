@@ -16,6 +16,8 @@ Apps for a physical SO-101 follower + leader arm, built on LeRobot 0.7. LeRobot 
 
 Safe without asking: the commands under "Hardware-free checks", and `hand_follow.follow` without `--live` (dry run; still opens the wrist camera).
 
+Test anything that changes arm state with fakes (stubbed `subprocess`, stand-in programs), never with the real command: the user may be using the arms.
+
 ## Commands
 
 uv project (`pyproject.toml`, `uv.lock`, Python 3.12). Run everything as modules from the repo root. There is no system `python`, only a `python3` without LeRobot. There is no linter config or test suite.
@@ -53,7 +55,7 @@ The user drives everything by typing `#...` in Claude Code. The user-level hook 
 - `run_ok` hides library chatter (`NOISE` regex) and keeps the last 25 lines. Our own `Warning: ...` messages must keep getting through: `loose` uses one to report motors still on.
 - Failures exit non-zero via `sys.exit("Not done: ...")` / `"Not started: ..."` with a plain-language reason; `#runsequence` relies on the exit code.
 
-**Adding a program that uses the arm or cameras** means updating several process lists that match command lines with `pgrep -f`: `ARM_PROGRAMS` in `armctl/common.py` (what `stop_all` / `#limp` kills), `PROGRAMS` in `armctl/hook.py` (what shows as running) and, for cameras, `CAMERA_USERS` in `armctl/camview.py`. Renaming a module breaks these silently. Keep the `[.]` and `^\S*python` anchoring so wrapper shells, `uv run` and editors don't match. Known gap: the `lerobot-*` pattern never matches, because those scripts run as `python .../lerobot-x`, so `#limp` does not stop `scripts/teleop.sh`.
+**Adding a program that uses the arm or cameras** means updating several process lists that match command lines with `pgrep -f`: `ARM_PROGRAMS` in `armctl/common.py` (what `stop_all` / `#limp` kills), `PROGRAMS` in `armctl/hook.py` (what shows as running) and, for cameras, `CAMERA_USERS` in `armctl/camview.py`. Renaming a module breaks these silently. Keep the `[.]` and `^\S*python` anchoring so wrapper shells, `uv run` and editors don't match. LeRobot's own scripts run as `python .../lerobot-x`.
 
 ### Two Python interpreters
 GTK windows (`armctl/panel.py`, `train/viewer.py`) run on `/usr/bin/python3`; everything else uses `.venv`. Modules that both import (`armctl/hook.py`, `train/config.py`, `train/tasks.py`, `common/env.py`) must stay stdlib-only at import time. Import lerobot, torch and cv2 inside functions there.
