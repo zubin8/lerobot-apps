@@ -40,10 +40,11 @@ RESET_S = 600           # max time between takes (the leader still drives the fo
 TAKES_PER_SESSION = 100 # takes per #trainrecord run - stop whenever you like with q
 TARGET_TAKES = 50       # how many good takes to collect before training
 
-TRAIN_STEPS = 30_000
+TRAIN_STEPS = _task.get("train_steps", 30_000)   # per task in tasks.json, else 30k
 BATCH_SIZE = 8
+SAVE_FREQ = 10_000 if TRAIN_STEPS > 40_000 else 5_000   # checkpoint every N steps (~600 MB each)
 TEST_TAKES = 5          # tries per #trainrun
-TEST_EPISODE_S = 20
+TEST_EPISODE_S = 300  # a try ends at this limit, or earlier when SPACE is pressed
 
 _hf = Path(os.environ.get("HF_LEROBOT_HOME", Path(os.environ.get("HF_HOME", "~/.cache/huggingface")) / "lerobot"))
 DATA_ROOT = _hf.expanduser() / REPO_ID                         # the LeRobot dataset itself

@@ -1,12 +1,23 @@
 {
- "active": "gluestick",
+ "active": "wheel_in_tin",
  "tasks": {
   "gluestick": {
    "name": "Glue stick",
    "instruction": "Pick up the glue stick and put it in the box",
-   "cameras": ["wrist"],
+   "cameras": [
+    "wrist"
+   ],
    "repo_id": "local/gluestick",
    "note": "14 takes recorded on 2026-11-21 with the wrist camera only, before the world camera"
+  },
+  "wheel_in_tin": {
+   "name": "Wheel in tin",
+   "instruction": "Pick up the yellow wheel and put it in the tin",
+   "cameras": [
+    "world"
+   ],
+   "repo_id": "local/wheel_in_tin",
+   "train_steps": 80000
   }
  }
 }

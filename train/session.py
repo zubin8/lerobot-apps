@@ -318,7 +318,7 @@ def train():
         out = run
         say(f"Continuing {run.name} from step {step:,}: about {(C.TRAIN_STEPS - step) / 6.6 / 60:.0f} min left on this"
             " GPU; keep the laptop plugged in. The arms are free to use meanwhile. Ctrl+C or the pause/stop buttons "
-            "(progress is saved every 5000 steps).")
+            f"(progress is saved every {C.SAVE_FREQ:,} steps).")
         cmd = [f"{BIN}/lerobot-train",
                f"--config_path={run / 'checkpoints' / 'last' / 'pretrained_model' / 'train_config.json'}",
                "--resume=true"]
@@ -326,12 +326,12 @@ def train():
         stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
         out = C.MODELS_DIR / f"{C.MODEL_PREFIX}{stamp}"
         C.MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        say(f"Training an ACT model on {n} takes, {C.TRAIN_STEPS:,} steps. Expect about 1.5 hours on this GPU;"
-            " keep the laptop plugged in. The arms are free to use meanwhile. Ctrl+C stops (checkpoints every 5000"
-            " steps are kept).")
+        say(f"Training an ACT model on {n} takes, {C.TRAIN_STEPS:,} steps. Expect about "
+            f"{C.TRAIN_STEPS / 6.6 / 3600:.1f} hours on this GPU; keep the laptop plugged in. The arms are free to use "
+            f"meanwhile. Ctrl+C stops (checkpoints every {C.SAVE_FREQ:,} steps are kept).")
         cmd = [f"{BIN}/lerobot-train", f"--dataset.repo_id={C.REPO_ID}", f"--dataset.root={C.DATA_ROOT}",
                "--policy.type=act", "--policy.device=cuda", "--policy.push_to_hub=false", "--trackio.enable=false",
-               f"--batch_size={C.BATCH_SIZE}", f"--steps={C.TRAIN_STEPS}", "--save_freq=5000",
+               f"--batch_size={C.BATCH_SIZE}", f"--steps={C.TRAIN_STEPS}", f"--save_freq={C.SAVE_FREQ}",
                f"--output_dir={out}", f"--job_name={C.MODEL_PREFIX}{stamp}"]
     try:
         r = subprocess.run(cmd, cwd=C.APPS)
@@ -363,13 +363,14 @@ def newest_model():
 def test():
     run, model = newest_model()
     if model is None:
-        sys.exit("No trained model yet - use #trainmodel first (the first save is at step 5000).")
+        sys.exit(f"No trained model yet - use #trainmodel first (the first save is at step {C.SAVE_FREQ:,}).")
     print(f"\nTesting {run.name}, checkpoint step {int(model.parent.name):,}.", flush=True)
     print(f"""
-The model drives the follower on its own: {C.TEST_TAKES} tries of
-{C.TEST_EPISODE_S} s. Before each try the follower folds to its start pose; set up the objects,
+The model drives the follower on its own: {C.TEST_TAKES} tries, each up to {C.TEST_EPISODE_S // 60} min.
+Press SPACE (here or in the camera window) as soon as the try is over - done or clearly failed -
+then answer y/n. Before each try the follower folds to its start pose; set up the objects,
 then press Enter. The leader is not used. Keep your hand near the follower.
-Stop:  Ctrl+C (or the limp command).
+Stop the whole test:  Ctrl+C (or the limp command).
 """, flush=True)
     C.LOG_DIR.mkdir(parents=True, exist_ok=True)
     for k in range(1, C.TEST_TAKES + 1):
@@ -382,7 +383,7 @@ Stop:  Ctrl+C (or the limp command).
             break
         if a.strip().lower() == "q":
             break
-        say(f"Try {k}: the model is driving for {C.TEST_EPISODE_S} s...")
+        say(f"Try {k}: the model is driving. Press SPACE when the try is over (limit {C.TEST_EPISODE_S // 60} min)...")
         args = robot_args() + [f"--policy.path={model}", "--strategy.type=base", "--inference.type=sync",
                                f"--task={C.TASK}", f"--duration={C.TEST_EPISODE_S}", "--display_data=false",
                                "--play_sounds=false"]
@@ -398,14 +399,41 @@ Stop:  Ctrl+C (or the limp command).
 
 
 def _rollout(args):
+    """One model try. SPACE (in the terminal or the camera window) ends it early, like reaching the time limit."""
+    import threading
     from lerobot.scripts import lerobot_rollout
+    from lerobot.utils import keyboard_input
     from train.preview import attach
     patch_no_torque_blip()
-    pv = attach("Ctrl+C in the terminal stops it")            # live camera window
+    pv = attach("SPACE ends this try   Ctrl+C stops the test")    # live camera window
+    stop = {"event": None}
+    orig_build = lerobot_rollout.build_rollout_context
+
+    def build_rollout_context(cfg, shutdown_event, *a, **kw):    # keep LeRobot's stop flag: setting it ends the loop
+        stop["event"] = shutdown_event
+        return orig_build(cfg, shutdown_event, *a, **kw)
+    lerobot_rollout.build_rollout_context = build_rollout_context
+
+    def end_try():
+        if stop["event"] is not None and not stop["event"].is_set():
+            print("\nSPACE: ending this try.", flush=True)
+            stop["event"].set()
+
+    listener = keyboard_input.create_key_listener(lambda name: end_try() if name == "space" else None)
+    done = threading.Event()
+
+    def watch_window():                                        # SPACE in the camera window arrives as "n"
+        while not done.wait(0.05):
+            if "n" in pv.pressed():
+                end_try()
+    threading.Thread(target=watch_window, daemon=True).start()
     sys.argv = ["lerobot-rollout", *args]
     try:
         lerobot_rollout.main()
     finally:
+        done.set()
+        if listener is not None:
+            listener.stop()
         pv.close()
 
 

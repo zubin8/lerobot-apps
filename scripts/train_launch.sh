@@ -22,6 +22,6 @@ DISPLAY="${DISPLAY:-:1}" setsid gnome-terminal --title="$title" --geometry=110x4
   >/dev/null 2>&1 </dev/null &
 case "$step" in
   record) echo "Recording window opened. Other arm programs are stopped first, then the follower glides to the leader: hold the leader still. Follow the instructions in that window." ;;
-  train)  echo "Training started in its own window (about 1.5 hours). The arms stay free to use." ;;
+  train)  echo "Training started in its own window (the time it needs is shown there). The arms stay free to use." ;;
   test)   echo "Test window opened: the follower folds, then the model drives it on its own. Keep a hand near it." ;;
 esac
